@@ -20,5 +20,43 @@ services:
       timeout: 5s
       retries: 10
 
+  resolution-db:
+    image: mongo:8
+    container_name: suarakampus-resolution-db
+    restart: unless-stopped
+    ports:
+      - "27018:27017"
+    volumes:
+      - resolution_mongo_data:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "--eval",
+          "db.adminCommand('ping').ok"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  resolution-service:
+    build:
+      context: ./resolution-service
+      dockerfile: Dockerfile
+    container_name: suarakampus-resolution-service
+    restart: unless-stopped
+    environment:
+      PORT: 5000
+      MONGO_URI: mongodb://resolution-db:27017/
+      MONGO_DATABASE: suara_kampus_resolution
+    ports:
+      - "5000:5000"
+    depends_on:
+      resolution-db:
+        condition: service_healthy
+
 volumes:
   complaint_mysql_data:
+  resolution_mongo_data:
