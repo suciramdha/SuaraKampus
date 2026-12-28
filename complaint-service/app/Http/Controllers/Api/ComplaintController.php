@@ -4,76 +4,28 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Complaint;
+use App\Services\Events\ComplaintEventPublisher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class ComplaintController extends Controller
 {
     /**
-     * Membuat pengaduan baru oleh mahasiswa.
-     */
-    public function store(Request $request)
-    {
-        $user = $request->attributes->get('auth_user');
-
-        // Hanya mahasiswa yang boleh membuat pengaduan.
-        if ($user['role'] !== 'mahasiswa') {
-            return response()->json([
-                'message' => 'Hanya mahasiswa yang dapat membuat pengaduan.',
-            ], 403);
-        }
-
-        $validated = $request->validate([
-            'category' => 'required|string|max:100',
-            'description' => 'required|string',
-        ]);
-
-        // student_id diambil dari JWT, bukan dari request pengguna.
-        $complaint = DB::transaction(function () use ($validated, $user) {
-            $complaint = Complaint::create([
-                'student_id' => $user['id'],
-                'category' => $validated['category'],
-                'description' => $validated['description'],
-                'status' => 'diajukan',
-            ]);
-
-            // Menyimpan riwayat awal.
-            $complaint->histories()->create([
-                'old_status' => null,
-                'new_status' => 'diajukan',
-                'staff_id' => null,
-                'staff_name' => null,
-                'response' => null,
-            ]);
-
-            return $complaint;
-        });
-
-        return response()->json([
-            'message' => 'Pengaduan berhasil dibuat.',
-            'data' => $complaint,
-        ], 201);
-    }
-
-    /**
-     * Menampilkan daftar pengaduan.
+     * Menampilkan seluruh pengaduan.
      */
     public function index(Request $request)
     {
         $user = $request->attributes->get('auth_user');
 
-        $query = Complaint::query();
+        $query = Complaint::with('histories')
+            ->latest();
 
+        // Mahasiswa hanya dapat melihat pengaduan miliknya.
         if ($user['role'] === 'mahasiswa') {
-            // Mahasiswa hanya melihat pengaduan miliknya.
             $query->where('student_id', $user['id']);
-        } elseif ($user['role'] !== 'staff') {
-            return response()->json([
-                'message' => 'Role tidak memiliki akses.',
-            ], 403);
         }
 
-        $complaints = $query->latest()->get();
+        $complaints = $query->get();
 
         return response()->json([
             'message' => 'Daftar pengaduan berhasil diambil.',
@@ -82,29 +34,29 @@ class ComplaintController extends Controller
     }
 
     /**
-     * Menampilkan detail pengaduan beserta riwayat.
+     * Menampilkan detail satu pengaduan.
      */
     public function show(Request $request, $id)
     {
         $user = $request->attributes->get('auth_user');
 
-        $query = Complaint::with('histories');
-
-        if ($user['role'] === 'mahasiswa') {
-            // Mahasiswa hanya boleh melihat pengaduan miliknya.
-            $query->where('student_id', $user['id']);
-        } elseif ($user['role'] !== 'staff') {
-            return response()->json([
-                'message' => 'Role tidak memiliki akses.',
-            ], 403);
-        }
-
-        $complaint = $query->find($id);
+        $complaint = Complaint::with('histories')
+            ->find($id);
 
         if (!$complaint) {
             return response()->json([
                 'message' => 'Pengaduan tidak ditemukan.',
             ], 404);
+        }
+
+        // Mahasiswa hanya dapat melihat pengaduan miliknya.
+        if (
+            $user['role'] === 'mahasiswa' &&
+            (string) $complaint->student_id !== (string) $user['id']
+        ) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki izin untuk melihat pengaduan ini.',
+            ], 403);
         }
 
         return response()->json([
@@ -114,13 +66,62 @@ class ComplaintController extends Controller
     }
 
     /**
-     * Memperbarui status pengaduan oleh staf.
+     * Mahasiswa membuat pengaduan baru.
      */
-    public function updateStatus(Request $request, $id)
+    public function store(Request $request)
     {
         $user = $request->attributes->get('auth_user');
 
-        // Hanya staf yang boleh memperbarui status.
+        if ($user['role'] !== 'mahasiswa') {
+            return response()->json([
+                'message' => 'Hanya mahasiswa yang dapat membuat pengaduan.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'description' => 'required|string',
+            'category' => 'required|string|max:100',
+        ]);
+
+        $complaint = DB::transaction(function () use ($validated, $user) {
+            $complaint = Complaint::create([
+                'student_id' => $user['id'],
+                'student_name' => $user['name'],
+                'title' => $validated['title'],
+                'description' => $validated['description'],
+                'category' => $validated['category'],
+                'status' => 'diajukan',
+            ]);
+
+            $complaint->histories()->create([
+                'old_status' => null,
+                'new_status' => 'diajukan',
+                'staff_id' => null,
+                'staff_name' => null,
+                'response' => null,
+            ]);
+
+            return $complaint->fresh()->load('histories');
+        });
+
+        return response()->json([
+            'message' => 'Pengaduan berhasil dibuat.',
+            'data' => $complaint,
+        ], 201);
+    }
+
+    /**
+     * Staff memperbarui status pengaduan.
+     * Setelah transaksi MySQL berhasil, event diterbitkan ke Redis Streams.
+     */
+    public function updateStatus(
+        Request $request,
+        $id,
+        ComplaintEventPublisher $publisher
+    ) {
+        $user = $request->attributes->get('auth_user');
+
         if ($user['role'] !== 'staff') {
             return response()->json([
                 'message' => 'Hanya staf yang dapat memperbarui status pengaduan.',
@@ -132,9 +133,8 @@ class ComplaintController extends Controller
             'response' => 'nullable|string',
         ]);
 
-        $complaint = DB::transaction(function () use ($id, $validated, $user) {
+        $result = DB::transaction(function () use ($id, $validated, $user) {
 
-            // Mengunci baris agar perubahan bersamaan tidak saling menimpa.
             $complaint = Complaint::whereKey($id)
                 ->lockForUpdate()
                 ->first();
@@ -165,7 +165,6 @@ class ComplaintController extends Controller
                 'status' => $validated['status'],
             ]);
 
-            // Identitas staf berasal dari JWT.
             $complaint->histories()->create([
                 'old_status' => $oldStatus,
                 'new_status' => $validated['status'],
@@ -174,22 +173,40 @@ class ComplaintController extends Controller
                 'response' => $validated['response'] ?? null,
             ]);
 
-            return $complaint->fresh()->load('histories');
+            return [
+                'complaint' => $complaint->fresh()->load('histories'),
+                'old_status' => $oldStatus,
+            ];
         });
 
-        if ($complaint === null) {
+        if ($result === null) {
             return response()->json([
                 'message' => 'Pengaduan tidak ditemukan.',
             ], 404);
         }
 
-        if (isset($complaint['invalid_transition'])) {
+        if (isset($result['invalid_transition'])) {
             return response()->json([
                 'message' => 'Perubahan status tidak diperbolehkan.',
-                'current_status' => $complaint['current_status'],
-                'requested_status' => $complaint['requested_status'],
+                'current_status' => $result['current_status'],
+                'requested_status' => $result['requested_status'],
             ], 422);
         }
+
+        $complaint = $result['complaint'];
+        $oldStatus = $result['old_status'];
+
+        // Publish event hanya setelah transaksi MySQL berhasil.
+        $publisher->publishStatusChanged([
+            'complaint_id' => $complaint->id,
+            'student_id' => $complaint->student_id,
+            'category' => $complaint->category,
+            'old_status' => $oldStatus,
+            'new_status' => $complaint->status,
+            'staff_id' => $user['id'],
+            'staff_name' => $user['name'],
+            'response' => $validated['response'] ?? null,
+        ], $request->header('X-Request-Id'));
 
         return response()->json([
             'message' => 'Status pengaduan berhasil diperbarui.',

@@ -51,12 +51,53 @@ services:
       PORT: 5000
       MONGO_URI: mongodb://resolution-db:27017/
       MONGO_DATABASE: suara_kampus_resolution
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET belum diatur}
+      COMPLAINT_SERVICE_URL: http://host.docker.internal:8001
     ports:
       - "5000:5000"
     depends_on:
       resolution-db:
         condition: service_healthy
 
+  resolution-consumer:
+    build:
+      context: ./resolution-service
+      dockerfile: Dockerfile
+    container_name: suarakampus-resolution-consumer
+    restart: unless-stopped
+    command: ["python", "consumer.py"]
+    environment:
+      MONGO_URI: mongodb://resolution-db:27017/
+      MONGO_DATABASE: suara_kampus_resolution
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_STREAM: suarakampus:complaint-events
+      REDIS_CONSUMER_GROUP: resolution-service-group
+      MIN_IDLE_MS: 30000
+      MAX_DELIVERIES: 5
+      LOG_LEVEL: INFO
+    depends_on:
+      resolution-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    container_name: suarakampus-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --appendfsync everysec
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   complaint_mysql_data:
   resolution_mongo_data:
+  redis_data:
