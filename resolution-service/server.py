@@ -29,11 +29,13 @@ COMPLAINT_SERVICE_URL = os.getenv(
 ).rstrip("/")
 
 if not JWT_SECRET:
+
     raise RuntimeError("JWT_SECRET belum dikonfigurasi.")
 
 mongo_client = MongoClient(
     MONGO_URI,
     serverSelectionTimeoutMS=3000
+
 )
 
 database = mongo_client[MONGO_DATABASE]

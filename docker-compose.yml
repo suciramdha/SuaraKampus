@@ -41,6 +41,52 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: suarakampus-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --appendfsync everysec
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  complaint-service:
+    build:
+      context: ./complaint-service
+      dockerfile: Dockerfile
+    container_name: suarakampus-complaint-service
+    restart: unless-stopped
+    env_file:
+      - ./complaint-service/.env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: http://localhost:8001
+      DB_CONNECTION: mysql
+      DB_HOST: complaint-db
+      DB_PORT: 3306
+      DB_DATABASE: suara_kampus_complaint
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD belum diatur}
+      REDIS_CLIENT: predis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      QUEUE_CONNECTION: sync
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET belum diatur}
+    ports:
+      - "8001:8001"
+    depends_on:
+      complaint-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   resolution-service:
     build:
       context: ./resolution-service
@@ -52,12 +98,14 @@ services:
       MONGO_URI: mongodb://resolution-db:27017/
       MONGO_DATABASE: suara_kampus_resolution
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET belum diatur}
-      COMPLAINT_SERVICE_URL: http://host.docker.internal:8001
+      COMPLAINT_SERVICE_URL: http://complaint-service:8001
     ports:
       - "5000:5000"
     depends_on:
       resolution-db:
         condition: service_healthy
+      complaint-service:
+        condition: service_started
 
   resolution-consumer:
     build:
@@ -82,20 +130,36 @@ services:
       redis:
         condition: service_healthy
 
-  redis:
-    image: redis:7-alpine
-    container_name: suarakampus-redis
+  gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    container_name: suarakampus-gateway
     restart: unless-stopped
-    command: redis-server --appendonly yes --appendfsync everysec
+    environment:
+      PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET belum diatur}
+      COMPLAINT_SERVICE_URL: http://complaint-service:8001
+      RESOLUTION_SERVICE_URL: http://resolution-service:5000
     ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - "8080:8080"
+    depends_on:
+      complaint-service:
+        condition: service_started
+      resolution-service:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: suarakampus-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      gateway:
+        condition: service_started
 
 volumes:
   complaint_mysql_data:

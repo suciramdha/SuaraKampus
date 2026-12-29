@@ -1,15 +1,108 @@
-
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 function Dashboard() {
   const navigate = useNavigate()
   const user = JSON.parse(localStorage.getItem('user') || '{}')
 
+  const [complaints, setComplaints] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    async function fetchComplaints() {
+      const token = localStorage.getItem('access_token')
+
+      if (!token) {
+        navigate('/login')
+        return
+      }
+
+      try {
+        const response = await fetch(
+          'http://localhost:8080/api/complaints',
+          {
+            method: 'GET',
+            headers: {
+              Accept: 'application/json',
+              Authorization: `Bearer ${token}`
+            }
+          }
+        )
+
+        const result = await response.json()
+
+        if (!response.ok) {
+          throw new Error(
+            result.message || 'Gagal mengambil data pengaduan.'
+          )
+        }
+
+        const data = Array.isArray(result.data)
+          ? result.data
+          : []
+
+        setComplaints(data)
+      } catch (err) {
+        setError(err.message || 'Tidak dapat terhubung ke server.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchComplaints()
+  }, [navigate])
+
   function handleLogout() {
     localStorage.removeItem('access_token')
     localStorage.removeItem('user')
     navigate('/login')
   }
+
+  function getStatusClass(status) {
+    if (status === 'diajukan') return 'status-submitted'
+    if (status === 'diproses') return 'status-processing'
+    if (status === 'selesai') return 'status-completed'
+    return ''
+  }
+
+  function formatDate(date) {
+    if (!date) return '-'
+
+    return new Date(date).toLocaleString('id-ID', {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    })
+  }
+
+  const statistics = [
+    {
+      label: 'Total Pengaduan',
+      value: complaints.length,
+      icon: '▤',
+      className: 'total-icon'
+    },
+    {
+      label: 'Diajukan',
+      value: complaints.filter(item => item.status === 'diajukan').length,
+      icon: '◷',
+      className: 'submitted-icon'
+    },
+    {
+      label: 'Diproses',
+      value: complaints.filter(item => item.status === 'diproses').length,
+      icon: '↻',
+      className: 'process-icon'
+    },
+    {
+      label: 'Selesai',
+      value: complaints.filter(item => item.status === 'selesai').length,
+      icon: '✓',
+      className: 'completed-icon'
+    }
+  ]
+
+  const recentComplaints = complaints.slice(0, 3)
 
   const menuItems = [
     { icon: '⌂', label: 'Dashboard', path: '/', active: true },
@@ -99,33 +192,20 @@ function Dashboard() {
           </div>
 
           <div className="statistics-grid">
-            <div className="stat-card">
-              <div className="stat-icon total-icon">▤</div>
-              <span>Total Pengaduan</span>
-              <strong>—</strong>
-              <small>Menunggu integrasi API</small>
-            </div>
-
-            <div className="stat-card">
-              <div className="stat-icon submitted-icon">◷</div>
-              <span>Diajukan</span>
-              <strong>—</strong>
-              <small>Menunggu integrasi API</small>
-            </div>
-
-            <div className="stat-card">
-              <div className="stat-icon process-icon">↻</div>
-              <span>Diproses</span>
-              <strong>—</strong>
-              <small>Menunggu integrasi API</small>
-            </div>
-
-            <div className="stat-card">
-              <div className="stat-icon completed-icon">✓</div>
-              <span>Selesai</span>
-              <strong>—</strong>
-              <small>Menunggu integrasi API</small>
-            </div>
+            {statistics.map((item) => (
+              <div className="stat-card" key={item.label}>
+                <div className={`stat-icon ${item.className}`}>
+                  {item.icon}
+                </div>
+                <span>{item.label}</span>
+                <strong>
+                  {loading ? '...' : item.value}
+                </strong>
+                <small>
+                  {loading ? 'Memuat data...' : 'Data pengaduan kamu'}
+                </small>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -135,16 +215,85 @@ function Dashboard() {
               <h2>Pengaduan Terbaru</h2>
               <p>Daftar pengaduan yang telah kamu sampaikan.</p>
             </div>
+
+            <button
+              className="new-complaint-button"
+              onClick={() => navigate('/complaints')}
+            >
+              Lihat Semua
+            </button>
           </div>
 
-          <div className="empty-complaints">
-            <div className="empty-icon">▤</div>
-            <h3>Data pengaduan belum ditampilkan</h3>
-            <p>
-              Daftar pengaduan akan muncul setelah dashboard
-              terhubung ke Complaint Service.
-            </p>
-          </div>
+          {loading && (
+            <div className="empty-complaints">
+              Memuat data pengaduan...
+            </div>
+          )}
+
+          {error && (
+            <div className="empty-complaints">
+              <h3>Gagal mengambil data</h3>
+              <p>{error}</p>
+            </div>
+          )}
+
+          {!loading && !error && recentComplaints.length === 0 && (
+            <div className="empty-complaints">
+              <div className="empty-icon">▤</div>
+              <h3>Belum ada pengaduan</h3>
+              <p>
+                Kamu belum mengirim pengaduan.
+                Silakan buat pengaduan untuk menyampaikan aspirasimu.
+              </p>
+              <button
+                className="new-complaint-button"
+                onClick={() => navigate('/complaints/create')}
+              >
+                Buat Pengaduan
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && recentComplaints.length > 0 && (
+            <div className="complaints-card-list">
+              {recentComplaints.map((complaint) => (
+                <article
+                  className="complaint-item-card"
+                  key={complaint.id}
+                >
+                  <div className="complaint-item-top">
+                    <div>
+                      <span className="complaint-id">
+                        Pengaduan #{complaint.id}
+                      </span>
+                      <h3>{complaint.category}</h3>
+                    </div>
+
+                    <span
+                      className={`complaint-status ${getStatusClass(complaint.status)}`}
+                    >
+                      {complaint.status}
+                    </span>
+                  </div>
+
+                  <p className="complaint-description">
+                    {complaint.description}
+                  </p>
+
+                  <div className="complaint-date">
+                    Dikirim: {formatDate(complaint.created_at)}
+                  </div>
+
+                  <button
+                    className="complaint-detail-button"
+                    onClick={() => navigate(`/complaints/${complaint.id}`)}
+                  >
+                    Lihat Detail →
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
 
         <footer className="dashboard-footer">

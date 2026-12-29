@@ -9,6 +9,8 @@ class Complaint extends Model
 {
     protected $fillable = [
         'student_id',
+        'student_name',
+        'title',
         'category',
         'description',
         'status',

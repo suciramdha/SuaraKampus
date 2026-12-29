@@ -6,6 +6,7 @@ function ComplaintCreate() {
   const navigate = useNavigate()
 
   const [formData, setFormData] = useState({
+    title: '',
     category: '',
     description: ''
   })
@@ -71,6 +72,7 @@ function ComplaintCreate() {
       setSuccess('Pengaduan berhasil dikirim!')
 
       setFormData({
+        title: '',
         category: '',
         description: ''
       })
@@ -106,6 +108,23 @@ function ComplaintCreate() {
           className="auth-form"
           onSubmit={handleSubmit}
         >
+          <div className="form-group">
+            <label htmlFor="title">
+              Judul Pengaduan
+            </label>
+
+            <input
+              type="text"
+              id="title"
+              name="title"
+              value={formData.title}
+              onChange={handleChange}
+              placeholder="Contoh: Proyektor ruang kelas rusak"
+              maxLength={255}
+              required
+            />
+          </div>
+
           <div className="form-group">
             <label htmlFor="category">
               Kategori Pengaduan
