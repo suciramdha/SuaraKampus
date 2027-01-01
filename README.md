@@ -29,16 +29,19 @@ SuaraKampus merupakan aplikasi untuk membantu mahasiswa menyampaikan dan memanta
 
 - Registrasi dan login.
 - Membuat pengaduan.
+- Mengirim pengaduan secara anonim tanpa menampilkan identitas kepada petugas.
 - Melihat daftar pengaduan milik sendiri.
 - Melihat detail pengaduan.
 - Memantau status dan riwayat perubahan status.
 - Melihat tanggapan atau tindak lanjut petugas.
+
 
 ### Petugas
 
 - Login sebagai petugas.
 - Melihat daftar pengaduan mahasiswa.
 - Melihat detail pengaduan.
+- Melihat pengaduan anonim tanpa mengetahui identitas pelapor.
 - Memperbarui status pengaduan.
 - Menambahkan catatan tindak lanjut.
 
@@ -259,7 +262,8 @@ Seluruh endpoint aplikasi berikut diakses melalui API Gateway (`http://localhost
 - Mahasiswa hanya dapat mengakses pengaduan miliknya.
 - Petugas dapat mengelola status dan menambahkan tindak lanjut.
 - Pembuatan tindak lanjut dibatasi untuk petugas.
-- Perubahan status mengikuti urutan `diajukan` â†’ `diproses` â†’ `selesai`.
+- Perubahan status mengikuti urutan diajukan -> diproses -> selesai.
+- Pengaduan anonim tetap menyimpan identitas mahasiswa secara internal, tetapi identitas tersebut tidak ditampilkan kepada petugas.
 
 ## Alur Event Asynchronous
 
@@ -345,6 +349,8 @@ Pengujian dilakukan secara manual pada lingkungan pengembangan. Berikut ringkasa
 | 18 | Pengujian Circuit Breaker | Circuit menjadi `OPEN` saat service gagal dan kembali `CLOSED` setelah service pulih |
 | 19 | Structured Logging dan Request Tracing | Log mencatat request ID, method, path, status HTTP, dan durasi |
 | 20 | Pembatasan akses mahasiswa terhadap tindak lanjut | Mahasiswa dapat membaca tindak lanjut miliknya, tetapi tidak dapat membuat tindak lanjut |
+| 21 | Mahasiswa membuat pengaduan anonim | Identitas pelapor disembunyikan dari petugas; pengujian berhasil |
+| 22 | Mahasiswa membuat pengaduan non-anonim | Nama mahasiswa ditampilkan kepada petugas; pengujian berhasil |
 
 Timeout menggunakan batas 5 detik per percobaan dan Retry maksimal 2 kali untuk metode GET dan HEAD. Jumlah percobaan pada pengujian timeout disimpulkan dari konfigurasi kode dan durasi respons; log belum mencatat setiap percobaan secara terpisah.
 

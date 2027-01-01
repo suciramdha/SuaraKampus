@@ -76,17 +76,40 @@ Response sukses (contoh):
 - Endpoint: `/api/complaints`
 - Akses: Mahasiswa
 
-Request body:
+**Request body pengaduan biasa:**
 
 ```json
 {
   "title": "Proyektor ruang kelas rusak",
   "description": "Proyektor di ruang kelas tidak dapat digunakan.",
-  "category": "Fasilitas"
+  "category": "Fasilitas",
+  "is_anonymous": false
 }
 ```
 
+**Request body pengaduan anonim:**
+
+```json
+{
+  "title": "Kondisi fasilitas kampus",
+  "description": "Saya ingin melaporkan kondisi fasilitas kampus.",
+  "category": "Fasilitas",
+  "is_anonymous": true
+}
+```
+
+**Keterangan parameter:**
+
+| Parameter | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| title | String | Ya | Judul pengaduan |
+| description | String | Ya | Isi pengaduan |
+| category | String | Ya | Kategori pengaduan |
+| is_anonymous | Boolean | Tidak | Menentukan apakah identitas pelapor disembunyikan dari petugas. Nilai default `false`. |
+
 Status awal pengaduan adalah `diajukan`.
+
+Pada pengaduan anonim, identitas mahasiswa tetap disimpan secara internal untuk kebutuhan autentikasi dan kepemilikan pengaduan, tetapi tidak ditampilkan kepada petugas melalui informasi pengaduan.
 
 ### 3.2 Melihat Daftar Pengaduan
 
