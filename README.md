@@ -1,4 +1,4 @@
-﻿# SuaraKampus
+# SuaraKampus
 
 **Sistem Informasi Pengelolaan Pengaduan Mahasiswa berbasis Microservices Architecture**
 
@@ -10,6 +10,7 @@ SuaraKampus merupakan aplikasi untuk membantu mahasiswa menyampaikan dan memanta
 - [Arsitektur Sistem](#arsitektur-sistem)
 - [Teknologi yang Digunakan](#teknologi-yang-digunakan)
 - [Struktur Direktori](#struktur-direktori)
+- [Dokumentasi](#dokumentasi)
 - [Persyaratan](#persyaratan)
 - [Instalasi dan Menjalankan Aplikasi](#instalasi-dan-menjalankan-aplikasi)
 - [Alamat dan Port Layanan](#alamat-dan-port-layanan)
@@ -17,6 +18,7 @@ SuaraKampus merupakan aplikasi untuk membantu mahasiswa menyampaikan dan memanta
 - [Alur Event Asynchronous](#alur-event-asynchronous)
 - [Keamanan dan Hak Akses](#keamanan-dan-hak-akses)
 - [Resilience](#resilience)
+- [Logging dan Request Tracing](#logging-dan-request-tracing)
 - [Pengujian](#pengujian)
 - [Perintah Docker](#perintah-docker)
 - [Repository](#repository)
@@ -44,7 +46,7 @@ SuaraKampus merupakan aplikasi untuk membantu mahasiswa menyampaikan dan memanta
 
 Status pengaduan mengikuti urutan:
 
-`diajukan` → `diproses` → `selesai`
+`diajukan` â†’ `diproses` â†’ `selesai`
 
 Perubahan status yang melompati tahapan atau kembali ke status sebelumnya ditolak oleh sistem.
 
@@ -63,7 +65,7 @@ flowchart TD
     CS --> REDIS[("Redis Streams")]
     REDIS --> CON["Resolution Consumer<br/>Python"]
     CON --> MONGO
-
+```
 
 ### Komponen Layanan
 
@@ -98,41 +100,50 @@ flowchart TD
 Berikut struktur utama repository. Folder dependency seperti `node_modules`, `vendor`, dan cache tidak ditampilkan.
 
 SuaraKampus/
-├── complaint-service/
-│   ├── app/
-│   ├── database/
-│   ├── routes/
-│   ├── Dockerfile
-│   └── .env.example
-├── docs/
-│   └── arsitektur.md
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   │   ├── assets/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   └── services/
-│   ├── Dockerfile
-│   └── nginx.conf
-├── gateway/
-│   ├── middleware/
-│   ├── Dockerfile
-│   ├── index.js
-│   ├── logger.js
-│   ├── requestLogger.js
-│   └── resilience.js
-├── resolution-service/
-│   ├── app/
-│   ├── consumer.py
-│   ├── server.py
-│   ├── requirements.txt
-│   └── Dockerfile
-├── .env.example
-├── docker-compose.yml
-└── README.md
+â”œâ”€â”€ complaint-service/
+â”‚   â”œâ”€â”€ app/
+â”‚   â”œâ”€â”€ database/
+â”‚   â”œâ”€â”€ routes/
+â”‚   â”œâ”€â”€ Dockerfile
+â”‚   â””â”€â”€ .env.example
+â”œâ”€â”€ docs/
+â”‚   â”œâ”€â”€ api.md
+â”‚   â”œâ”€â”€ arsitektur.md
+â”‚   â””â”€â”€ hasil-pengujian.md
+â”œâ”€â”€ frontend/
+â”‚   â”œâ”€â”€ public/
+â”‚   â”œâ”€â”€ src/
+â”‚   â”‚   â”œâ”€â”€ assets/
+â”‚   â”‚   â”œâ”€â”€ components/
+â”‚   â”‚   â”œâ”€â”€ pages/
+â”‚   â”‚   â””â”€â”€ services/
+â”‚   â”œâ”€â”€ Dockerfile
+â”‚   â””â”€â”€ nginx.conf
+â”œâ”€â”€ gateway/
+â”‚   â”œâ”€â”€ middleware/
+â”‚   â”œâ”€â”€ Dockerfile
+â”‚   â”œâ”€â”€ index.js
+â”‚   â”œâ”€â”€ logger.js
+â”‚   â”œâ”€â”€ requestLogger.js
+â”‚   â””â”€â”€ resilience.js
+â”œâ”€â”€ resolution-service/
+â”‚   â”œâ”€â”€ app/
+â”‚   â”œâ”€â”€ consumer.py
+â”‚   â”œâ”€â”€ server.py
+â”‚   â”œâ”€â”€ requirements.txt
+â”‚   â””â”€â”€ Dockerfile
+â”œâ”€â”€ .env.example
+â”œâ”€â”€ docker-compose.yml
+â””â”€â”€ README.md
 
 
+## Dokumentasi
+
+Dokumentasi teknis proyek tersedia pada file berikut:
+
+- [Dokumentasi API](docs/api.md) â€” daftar endpoint, request, response, dan autentikasi.
+- [Dokumentasi Arsitektur](docs/arsitektur.md) â€” penjelasan arsitektur dan komunikasi antarservice.
+- [Hasil Pengujian](docs/hasil-pengujian.md) â€” skenario dan hasil pengujian sistem.
 ## Persyaratan
 
 Pastikan perangkat sudah memiliki:
@@ -248,7 +259,7 @@ Seluruh endpoint aplikasi berikut diakses melalui API Gateway (`http://localhost
 - Mahasiswa hanya dapat mengakses pengaduan miliknya.
 - Petugas dapat mengelola status dan menambahkan tindak lanjut.
 - Pembuatan tindak lanjut dibatasi untuk petugas.
-- Perubahan status mengikuti urutan `diajukan` → `diproses` → `selesai`.
+- Perubahan status mengikuti urutan `diajukan` â†’ `diproses` â†’ `selesai`.
 
 ## Alur Event Asynchronous
 
@@ -310,7 +321,7 @@ Gateway juga membuat `request_id` untuk request yang masuk, mengirimkannya melal
 
 ## Pengujian
 
-Pengujian dilakukan secara manual pada lingkungan pengembangan. Pengujian berikut telah dilakukan:
+Pengujian dilakukan secara manual pada lingkungan pengembangan. Berikut ringkasan skenario dan hasil pengujian:
 
 | No. | Skenario | Hasil |
 |---:|---|---|
@@ -319,7 +330,7 @@ Pengujian dilakukan secara manual pada lingkungan pengembangan. Pengujian beriku
 | 3 | Mahasiswa melihat daftar dan detail pengaduan miliknya | Berhasil |
 | 4 | Mahasiswa mencoba mengakses pengaduan pengguna lain | Ditolak (`403 Forbidden`) |
 | 5 | Request tanpa autentikasi | Ditolak (`401 Unauthorized`) |
-| 6 | Validasi input pengaduan | Berhasil; input tidak valid ditolak |
+| 6 | Validasi input pengaduan | Input tidak valid ditolak |
 | 7 | Mahasiswa mencoba membuat tindak lanjut | Ditolak (`403 Forbidden`) |
 | 8 | Petugas membuat tindak lanjut | Berhasil |
 | 9 | Perubahan status sesuai urutan | Berhasil |
@@ -327,12 +338,17 @@ Pengujian dilakukan secara manual pada lingkungan pengembangan. Pengujian beriku
 | 11 | Penyimpanan riwayat perubahan status | Berhasil |
 | 12 | Pengiriman event perubahan status ke Redis Streams | Berhasil |
 | 13 | Consumer memproses event dan menyimpan ke MongoDB | Berhasil |
-| 14 | Event yang sama dikirim dua kali | Hanya satu dokumen event tersimpan; duplikat dikenali |
-| 15 | Resolution Service dihentikan | Gateway mengembalikan respons `503` ketika service tidak tersedia |
-| 16 | Resolution Service dijalankan kembali | Service kembali dapat diakses |
+| 14 | Event yang sama dikirim dua kali | Duplikat dikenali dan tidak disimpan sebagai dokumen baru |
+| 15 | Penghentian Complaint Service saat request berlangsung | Gateway mengembalikan HTTP `503` |
+| 16 | Pemulihan Complaint Service | Request kembali berhasil dengan HTTP `200` |
+| 17 | Pengujian Timeout dan Retry pada request GET | Timeout teramati; durasi sekitar 15,95 detik sesuai konfigurasi 3 percobaan |
+| 18 | Pengujian Circuit Breaker | Circuit menjadi `OPEN` saat service gagal dan kembali `CLOSED` setelah service pulih |
+| 19 | Structured Logging dan Request Tracing | Log mencatat request ID, method, path, status HTTP, dan durasi |
+| 20 | Pembatasan akses mahasiswa terhadap tindak lanjut | Mahasiswa dapat membaca tindak lanjut miliknya, tetapi tidak dapat membuat tindak lanjut |
 
-Pengujian ini merupakan pengujian manual, bukan keseluruhan rangkaian automated test. Simulasi penghentian dan pengaktifan kembali service menunjukkan respons aplikasi ketika service tidak tersedia dan setelah service dijalankan kembali. Hal tersebut tidak berarti sistem memiliki high availability atau pemulihan otomatis pada tingkat container.
+Timeout menggunakan batas 5 detik per percobaan dan Retry maksimal 2 kali untuk metode GET dan HEAD. Jumlah percobaan pada pengujian timeout disimpulkan dari konfigurasi kode dan durasi respons; log belum mencatat setiap percobaan secara terpisah.
 
+Pengujian ini merupakan pengujian manual, bukan keseluruhan rangkaian automated test. Simulasi penghentian service digunakan untuk memeriksa respons ketika service tidak tersedia dan setelah dipulihkan. Hal ini tidak berarti sistem memiliki high availability atau pemulihan otomatis pada tingkat container.
 ## Perintah Docker
 
 Melihat status container:
