@@ -11,14 +11,13 @@ use Illuminate\Support\Facades\DB;
 class ComplaintController extends Controller
 {
     /**
-     * Menampilkan seluruh pengaduan.
+     * Menampilkan daftar pengaduan.
      */
     public function index(Request $request)
     {
         $user = $request->attributes->get('auth_user');
 
-        $query = Complaint::with('histories')
-            ->latest();
+        $query = Complaint::with('histories')->latest();
 
         // Mahasiswa hanya dapat melihat pengaduan miliknya.
         if ($user['role'] === 'mahasiswa') {
@@ -26,6 +25,18 @@ class ComplaintController extends Controller
         }
 
         $complaints = $query->get();
+
+        // Identitas pelapor anonim disembunyikan dari petugas.
+        if ($user['role'] === 'staff') {
+            $complaints->each(function ($complaint) {
+                if ($complaint->is_anonymous) {
+                    $complaint->makeHidden([
+                        'student_id',
+                        'student_name',
+                    ]);
+                }
+            });
+        }
 
         return response()->json([
             'message' => 'Daftar pengaduan berhasil diambil.',
@@ -40,8 +51,7 @@ class ComplaintController extends Controller
     {
         $user = $request->attributes->get('auth_user');
 
-        $complaint = Complaint::with('histories')
-            ->find($id);
+        $complaint = Complaint::with('histories')->find($id);
 
         if (!$complaint) {
             return response()->json([
@@ -57,6 +67,14 @@ class ComplaintController extends Controller
             return response()->json([
                 'message' => 'Anda tidak memiliki izin untuk melihat pengaduan ini.',
             ], 403);
+        }
+
+        // Petugas tidak menerima identitas pelapor anonim.
+        if ($user['role'] === 'staff' && $complaint->is_anonymous) {
+            $complaint->makeHidden([
+                'student_id',
+                'student_name',
+            ]);
         }
 
         return response()->json([
@@ -82,6 +100,7 @@ class ComplaintController extends Controller
             'title' => 'required|string|max:255',
             'description' => 'required|string',
             'category' => 'required|string|max:100',
+            'is_anonymous' => 'sometimes|boolean',
         ]);
 
         $complaint = DB::transaction(function () use ($validated, $user) {
@@ -92,6 +111,7 @@ class ComplaintController extends Controller
                 'description' => $validated['description'],
                 'category' => $validated['category'],
                 'status' => 'diajukan',
+                'is_anonymous' => $validated['is_anonymous'] ?? false,
             ]);
 
             $complaint->histories()->create([
@@ -113,7 +133,7 @@ class ComplaintController extends Controller
 
     /**
      * Staff memperbarui status pengaduan.
-     * Setelah transaksi MySQL berhasil, event diterbitkan ke Redis Streams.
+     * Event diterbitkan setelah transaksi MySQL berhasil.
      */
     public function updateStatus(
         Request $request,
@@ -134,7 +154,6 @@ class ComplaintController extends Controller
         ]);
 
         $result = DB::transaction(function () use ($id, $validated, $user) {
-
             $complaint = Complaint::whereKey($id)
                 ->lockForUpdate()
                 ->first();
@@ -196,7 +215,7 @@ class ComplaintController extends Controller
         $complaint = $result['complaint'];
         $oldStatus = $result['old_status'];
 
-        // Publish event hanya setelah transaksi MySQL berhasil.
+        // Event internal tetap membawa student_id untuk kebutuhan sistem.
         $publisher->publishStatusChanged([
             'complaint_id' => $complaint->id,
             'student_id' => $complaint->student_id,
@@ -207,6 +226,14 @@ class ComplaintController extends Controller
             'staff_name' => $user['name'],
             'response' => $validated['response'] ?? null,
         ], $request->header('X-Request-Id'));
+
+        // Identitas pelapor anonim disembunyikan dari respons petugas.
+        if ($complaint->is_anonymous) {
+            $complaint->makeHidden([
+                'student_id',
+                'student_name',
+            ]);
+        }
 
         return response()->json([
             'message' => 'Status pengaduan berhasil diperbarui.',

@@ -1,4 +1,3 @@
-
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -8,7 +7,8 @@ function ComplaintCreate() {
   const [formData, setFormData] = useState({
     title: '',
     category: '',
-    description: ''
+    description: '',
+    is_anonymous: false
   })
 
   const [loading, setLoading] = useState(false)
@@ -16,11 +16,11 @@ function ComplaintCreate() {
   const [success, setSuccess] = useState('')
 
   function handleChange(event) {
-    const { name, value } = event.target
+    const { name, value, type, checked } = event.target
 
     setFormData((previous) => ({
       ...previous,
-      [name]: value
+      [name]: type === 'checkbox' ? checked : value
     }))
   }
 
@@ -74,7 +74,8 @@ function ComplaintCreate() {
       setFormData({
         title: '',
         category: '',
-        description: ''
+        description: '',
+        is_anonymous: false
       })
 
     } catch (err) {
@@ -159,6 +160,23 @@ function ComplaintCreate() {
               rows={6}
               required
             />
+          </div>
+
+          <div className="form-group">
+            <label>
+              <input
+                type="checkbox"
+                name="is_anonymous"
+                checked={formData.is_anonymous}
+                onChange={handleChange}
+              />
+              Kirim sebagai anonim
+            </label>
+
+            <p>
+              Identitas kamu tetap tersimpan secara internal,
+              tetapi tidak ditampilkan kepada petugas.
+            </p>
           </div>
 
           {error && (

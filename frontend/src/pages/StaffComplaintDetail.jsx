@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
@@ -191,6 +190,17 @@ function StaffComplaintDetail() {
 
         <div className="detail-information">
           <span className="detail-label">
+            Pelapor
+          </span>
+          <p>
+            {complaint.is_anonymous
+              ? 'Anonim'
+              : (complaint.student_name || 'Tidak diketahui')}
+          </p>
+        </div>
+
+        <div className="detail-information">
+          <span className="detail-label">
             Deskripsi Pengaduan
           </span>
           <p>{complaint.description}</p>
@@ -274,7 +284,9 @@ function StaffComplaintDetail() {
       <section className="detail-card history-card">
         <div className="history-heading">
           <h2>Riwayat Pengaduan</h2>
-          <p>Catatan seluruh perubahan status dan tanggapan petugas.</p>
+          <p>
+            Catatan seluruh perubahan status dan tanggapan petugas.
+          </p>
         </div>
 
         {histories.length === 0 ? (

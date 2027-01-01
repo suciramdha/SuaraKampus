@@ -104,10 +104,12 @@ function StaffDashboard() {
           <div className="profile-avatar">
             {user.name?.charAt(0).toUpperCase() || 'S'}
           </div>
+
           <div>
             <strong>{user.name || 'Petugas'}</strong>
             <span>Staff</span>
           </div>
+
           <button onClick={handleLogout}>Keluar</button>
         </div>
       </header>
@@ -194,6 +196,13 @@ function StaffDashboard() {
                 <p className="complaint-description">
                   {complaint.description}
                 </p>
+
+                <div className="complaint-date">
+                  Pelapor:{' '}
+                  {complaint.is_anonymous
+                    ? 'Anonim'
+                    : (complaint.student_name || 'Tidak diketahui')}
+                </div>
 
                 <div className="complaint-date">
                   Dikirim: {formatDate(complaint.created_at)}

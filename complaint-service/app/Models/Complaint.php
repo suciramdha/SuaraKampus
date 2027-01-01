@@ -14,7 +14,15 @@ class Complaint extends Model
         'category',
         'description',
         'status',
+        'is_anonymous',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_anonymous' => 'boolean',
+        ];
+    }
 
     public function histories(): HasMany
     {
