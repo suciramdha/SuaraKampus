@@ -22,7 +22,6 @@ function Dashboard() {
         const response = await fetch(
           'http://localhost:8080/api/complaints',
           {
-            method: 'GET',
             headers: {
               Accept: 'application/json',
               Authorization: `Bearer ${token}`
@@ -33,16 +32,10 @@ function Dashboard() {
         const result = await response.json()
 
         if (!response.ok) {
-          throw new Error(
-            result.message || 'Gagal mengambil data pengaduan.'
-          )
+          throw new Error(result.message || 'Gagal mengambil data pengaduan.')
         }
 
-        const data = Array.isArray(result.data)
-          ? result.data
-          : []
-
-        setComplaints(data)
+        setComplaints(Array.isArray(result.data) ? result.data : [])
       } catch (err) {
         setError(err.message || 'Tidak dapat terhubung ke server.')
       } finally {
@@ -68,7 +61,6 @@ function Dashboard() {
 
   function formatDate(date) {
     if (!date) return '-'
-
     return new Date(date).toLocaleString('id-ID', {
       dateStyle: 'medium',
       timeStyle: 'short'
@@ -76,38 +68,18 @@ function Dashboard() {
   }
 
   const statistics = [
-    {
-      label: 'Total Pengaduan',
-      value: complaints.length,
-      icon: '▤',
-      className: 'total-icon'
-    },
-    {
-      label: 'Diajukan',
-      value: complaints.filter(item => item.status === 'diajukan').length,
-      icon: '◷',
-      className: 'submitted-icon'
-    },
-    {
-      label: 'Diproses',
-      value: complaints.filter(item => item.status === 'diproses').length,
-      icon: '↻',
-      className: 'process-icon'
-    },
-    {
-      label: 'Selesai',
-      value: complaints.filter(item => item.status === 'selesai').length,
-      icon: '✓',
-      className: 'completed-icon'
-    }
+    { label: 'Total Pengaduan', value: complaints.length, icon: '▣' },
+    { label: 'Diajukan', value: complaints.filter(item => item.status === 'diajukan').length, icon: '◷' },
+    { label: 'Diproses', value: complaints.filter(item => item.status === 'diproses').length, icon: '↻' },
+    { label: 'Selesai', value: complaints.filter(item => item.status === 'selesai').length, icon: '✓' }
   ]
 
   const recentComplaints = complaints.slice(0, 3)
 
   const menuItems = [
     { icon: '⌂', label: 'Dashboard', path: '/', active: true },
-    { icon: '＋', label: 'Buat Pengaduan', path: '/complaints/create' },
-    { icon: '▤', label: 'Pengaduan Saya', path: '/complaints' },
+    { icon: '+', label: 'Buat Pengaduan', path: '/complaints/create' },
+    { icon: '▣', label: 'Pengaduan Saya', path: '/complaints' },
     { icon: '◷', label: 'Riwayat Pengaduan', path: '/complaints/history' }
   ]
 
@@ -125,7 +97,7 @@ function Dashboard() {
         <div className="sidebar-section-title">MENU UTAMA</div>
 
         <nav className="sidebar-menu">
-          {menuItems.map((item) => (
+          {menuItems.map(item => (
             <button
               key={item.label}
               type="button"
@@ -146,10 +118,6 @@ function Dashboard() {
               <p>Sampaikan kendalamu kepada kami.</p>
             </div>
           </div>
-
-          <button className="logout-button" onClick={handleLogout}>
-            <span>↪</span> Keluar
-          </button>
         </div>
       </aside>
 
@@ -158,6 +126,7 @@ function Dashboard() {
           <div>
             <span className="header-label">HALAMAN MAHASISWA</span>
             <h1>Dashboard</h1>
+            <p>Pantau dan kelola pengaduan kampusmu.</p>
           </div>
 
           <div className="header-profile">
@@ -168,6 +137,13 @@ function Dashboard() {
               <strong>{user.name || 'Mahasiswa'}</strong>
               <span>Mahasiswa</span>
             </div>
+            <button
+              type="button"
+              className="header-logout-button"
+              onClick={handleLogout}
+            >
+              Keluar
+            </button>
           </div>
         </header>
 
@@ -192,18 +168,12 @@ function Dashboard() {
           </div>
 
           <div className="statistics-grid">
-            {statistics.map((item) => (
+            {statistics.map(item => (
               <div className="stat-card" key={item.label}>
-                <div className={`stat-icon ${item.className}`}>
-                  {item.icon}
-                </div>
+                <div className="stat-icon">{item.icon}</div>
                 <span>{item.label}</span>
-                <strong>
-                  {loading ? '...' : item.value}
-                </strong>
-                <small>
-                  {loading ? 'Memuat data...' : 'Data pengaduan kamu'}
-                </small>
+                <strong>{loading ? '...' : item.value}</strong>
+                <small>{loading ? 'Memuat data...' : 'Data pengaduan kamu'}</small>
               </div>
             ))}
           </div>
@@ -225,9 +195,7 @@ function Dashboard() {
           </div>
 
           {loading && (
-            <div className="empty-complaints">
-              Memuat data pengaduan...
-            </div>
+            <div className="empty-complaints">Memuat data pengaduan...</div>
           )}
 
           {error && (
@@ -239,11 +207,11 @@ function Dashboard() {
 
           {!loading && !error && recentComplaints.length === 0 && (
             <div className="empty-complaints">
-              <div className="empty-icon">▤</div>
+              <div className="empty-icon">▣</div>
               <h3>Belum ada pengaduan</h3>
               <p>
-                Kamu belum mengirim pengaduan.
-                Silakan buat pengaduan untuk menyampaikan aspirasimu.
+                Kamu belum mengirim pengaduan. Silakan buat pengaduan
+                untuk menyampaikan aspirasimu.
               </p>
               <button
                 className="new-complaint-button"
@@ -256,11 +224,8 @@ function Dashboard() {
 
           {!loading && !error && recentComplaints.length > 0 && (
             <div className="complaints-card-list">
-              {recentComplaints.map((complaint) => (
-                <article
-                  className="complaint-item-card"
-                  key={complaint.id}
-                >
+              {recentComplaints.map(complaint => (
+                <article className="complaint-item-card" key={complaint.id}>
                   <div className="complaint-item-top">
                     <div>
                       <span className="complaint-id">
@@ -268,10 +233,7 @@ function Dashboard() {
                       </span>
                       <h3>{complaint.category}</h3>
                     </div>
-
-                    <span
-                      className={`complaint-status ${getStatusClass(complaint.status)}`}
-                    >
+                    <span className={`complaint-status ${getStatusClass(complaint.status)}`}>
                       {complaint.status}
                     </span>
                   </div>
@@ -297,7 +259,7 @@ function Dashboard() {
         </section>
 
         <footer className="dashboard-footer">
-          © 2026 SuaraKampus · Ruang aman untuk aspirasi mahasiswa.
+          © 2027 SuaraKampus · Ruang aman untuk aspirasi mahasiswa.
         </footer>
       </main>
     </div>

@@ -1,20 +1,19 @@
-
-:root {
+﻿:root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
-  color: #302747;
-  background: #f8f7fc;
+  color: #26364d;
+  background: #f4f7fb;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --primary: #7953b5;
-  --primary-dark: #624096;
-  --primary-light: #ede7f6;
-  --background: #f8f7fc;
-  --text: #302747;
-  --muted: #817991;
-  --border: #ece7f3;
+  --primary: #2673b8;
+  --primary-dark: #1d568c;
+  --primary-light: #eaf1f8;
+  --background: #f4f7fb;
+  --text: #26364d;
+  --muted: #718096;
+  --border: #e1e8f0;
   --white: #ffffff;
 }
 
@@ -55,6 +54,6 @@ a {
 }
 
 ::selection {
-  background: #ded0f2;
-  color: #49316d;
+  background: #c9def4;
+  color: #172b4d;
 }
