@@ -1,41 +1,140 @@
+
 import os
+import json
+import logging
+import time
+import uuid
+
 from datetime import datetime, timezone
 from functools import wraps
 
 import jwt
 import requests
-from flask import Flask, jsonify, request
+
+from flask import Flask, jsonify, request, g, has_request_context
 from pymongo import MongoClient, DESCENDING
 from pymongo.errors import PyMongoError
 from dotenv import load_dotenv
+
+
+# ==========================================
+# ENVIRONMENT
+# ==========================================
 
 load_dotenv()
 
 app = Flask(__name__)
 
+
+# ==========================================
+# STRUCTURED JSON LOGGING
+# ==========================================
+
+class JsonFormatter(logging.Formatter):
+
+    def format(self, record):
+        data = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "service": "resolution-service",
+            "message": record.getMessage()
+        }
+
+        if has_request_context():
+            data["request_id"] = getattr(g, "request_id", None)
+
+        fields = (
+            "status_code",
+            "method",
+            "path",
+            "duration_ms",
+            "complaint_id",
+            "staff_id",
+            "total"
+        )
+
+        for field in fields:
+            value = getattr(record, field, None)
+
+            if value is not None:
+                data[field] = value
+
+        if record.exc_info:
+            data["exception"] = self.formatException(record.exc_info)
+
+        return json.dumps(data, ensure_ascii=False)
+
+
+handler = logging.StreamHandler()
+handler.setFormatter(JsonFormatter())
+
+app.logger.handlers.clear()
+app.logger.addHandler(handler)
+app.logger.setLevel(logging.INFO)
+app.logger.propagate = False
+
+
+@app.before_request
+def assign_request_id():
+    g.request_id = (
+        request.headers.get("X-Request-Id")
+        or str(uuid.uuid4())
+    )
+
+    g.request_start = time.perf_counter()
+
+
+@app.after_request
+def log_request(response):
+    duration_ms = round(
+        (time.perf_counter() - g.request_start) * 1000,
+        2
+    )
+
+    app.logger.info(
+        "HTTP request completed",
+        extra={
+            "status_code": response.status_code,
+            "method": request.method,
+            "path": request.path,
+            "duration_ms": duration_ms
+        }
+    )
+
+    response.headers["X-Request-Id"] = g.request_id
+
+    return response
+
+
 # ==========================================
 # KONFIGURASI
 # ==========================================
 
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
+MONGO_URI = os.getenv(
+    "MONGO_URI",
+    "mongodb://localhost:27017/"
+)
+
 MONGO_DATABASE = os.getenv(
     "MONGO_DATABASE",
     "suara_kampus_resolution"
 )
+
 JWT_SECRET = os.getenv("JWT_SECRET")
+
 COMPLAINT_SERVICE_URL = os.getenv(
     "COMPLAINT_SERVICE_URL",
     "http://host.docker.internal:8001"
 ).rstrip("/")
 
-if not JWT_SECRET:
 
+if not JWT_SECRET:
     raise RuntimeError("JWT_SECRET belum dikonfigurasi.")
+
 
 mongo_client = MongoClient(
     MONGO_URI,
     serverSelectionTimeoutMS=3000
-
 )
 
 database = mongo_client[MONGO_DATABASE]
@@ -47,9 +146,14 @@ resolutions = database["resolutions"]
 # ==========================================
 
 def authenticate_token(function):
+
     @wraps(function)
     def wrapper(*args, **kwargs):
-        auth_header = request.headers.get("Authorization", "")
+
+        auth_header = request.headers.get(
+            "Authorization",
+            ""
+        )
 
         if not auth_header.startswith("Bearer "):
             return jsonify({
@@ -83,9 +187,15 @@ def authenticate_token(function):
     return wrapper
 
 
+# ==========================================
+# STAFF AUTHORIZATION
+# ==========================================
+
 def staff_only(function):
+
     @wraps(function)
     def wrapper(*args, **kwargs):
+
         user = getattr(request, "current_user", {})
 
         if user.get("role") != "staff":
@@ -103,26 +213,25 @@ def staff_only(function):
 # ==========================================
 
 def verify_complaint_ownership(complaint_id):
+
     user = request.current_user
 
-    # Staff boleh mengakses tindak lanjut semua pengaduan.
     if user.get("role") == "staff":
         return None
 
-    # Role selain staff dan mahasiswa tidak diizinkan.
     if user.get("role") != "mahasiswa":
         return jsonify({
             "message": "Role pengguna tidak diizinkan."
         }), 403
 
-    # Minta Complaint Service memeriksa kepemilikan.
     auth_header = request.headers.get("Authorization")
 
     try:
         response = requests.get(
             f"{COMPLAINT_SERVICE_URL}/api/complaints/{complaint_id}",
             headers={
-                "Authorization": auth_header
+                "Authorization": auth_header,
+                "X-Request-Id": g.request_id
             },
             timeout=5
         )
@@ -164,6 +273,7 @@ def verify_complaint_ownership(complaint_id):
 # ==========================================
 
 def serialize_resolution(document):
+
     return {
         "id": str(document["_id"]),
         "complaint_id": document["complaint_id"],
@@ -180,6 +290,7 @@ def serialize_resolution(document):
 
 @app.route("/", methods=["GET"])
 def index():
+
     return jsonify({
         "service": "Resolution Service",
         "message": "Resolution Service SuaraKampus aktif",
@@ -189,6 +300,7 @@ def index():
 
 @app.route("/health", methods=["GET"])
 def health():
+
     try:
         mongo_client.admin.command("ping")
 
@@ -199,6 +311,10 @@ def health():
         }), 200
 
     except PyMongoError:
+        app.logger.exception(
+            "Health check MongoDB gagal."
+        )
+
         return jsonify({
             "service": "Resolution Service",
             "status": "unhealthy",
@@ -207,13 +323,14 @@ def health():
 
 
 # ==========================================
-# RESOLUTION API
+# CREATE RESOLUTION
 # ==========================================
 
 @app.route("/resolutions", methods=["POST"])
 @authenticate_token
 @staff_only
 def create_resolution():
+
     data = request.get_json(silent=True) or {}
 
     complaint_id = data.get("complaint_id")
@@ -245,7 +362,16 @@ def create_resolution():
 
     try:
         result = resolutions.insert_one(document)
+
         document["_id"] = result.inserted_id
+
+        app.logger.info(
+            "Catatan tindak lanjut berhasil disimpan.",
+            extra={
+                "complaint_id": complaint_id,
+                "staff_id": user["sub"]
+            }
+        )
 
         return jsonify({
             "message": "Catatan tindak lanjut berhasil disimpan.",
@@ -253,19 +379,26 @@ def create_resolution():
         }), 201
 
     except PyMongoError:
-        app.logger.exception("Gagal menyimpan catatan tindak lanjut")
+        app.logger.exception(
+            "Gagal menyimpan catatan tindak lanjut."
+        )
 
         return jsonify({
             "message": "Gagal menyimpan catatan tindak lanjut."
         }), 503
 
 
+# ==========================================
+# GET RESOLUTIONS
+# ==========================================
+
 @app.route("/resolutions/<int:complaint_id>", methods=["GET"])
 @authenticate_token
 def get_resolutions(complaint_id):
 
-    # Periksa role dan kepemilikan sebelum membaca MongoDB.
-    ownership_result = verify_complaint_ownership(complaint_id)
+    ownership_result = verify_complaint_ownership(
+        complaint_id
+    )
 
     if ownership_result is not None:
         return ownership_result
@@ -274,7 +407,18 @@ def get_resolutions(complaint_id):
         documents = list(
             resolutions.find({
                 "complaint_id": complaint_id
-            }).sort("created_at", DESCENDING)
+            }).sort(
+                "created_at",
+                DESCENDING
+            )
+        )
+
+        app.logger.info(
+            "Catatan tindak lanjut berhasil diambil.",
+            extra={
+                "complaint_id": complaint_id,
+                "total": len(documents)
+            }
         )
 
         return jsonify({
@@ -286,7 +430,9 @@ def get_resolutions(complaint_id):
         }), 200
 
     except PyMongoError:
-        app.logger.exception("Gagal mengambil catatan tindak lanjut")
+        app.logger.exception(
+            "Gagal mengambil catatan tindak lanjut."
+        )
 
         return jsonify({
             "message": "Gagal mengambil catatan tindak lanjut."
@@ -298,6 +444,7 @@ def get_resolutions(complaint_id):
 # ==========================================
 
 if __name__ == "__main__":
+
     app.run(
         host="0.0.0.0",
         port=int(os.getenv("PORT", 5000)),

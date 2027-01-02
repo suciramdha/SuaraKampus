@@ -50,15 +50,56 @@ SUPPORTED_EVENTS = {
 
 
 # ==========================================
-# LOGGING
+# STRUCTURED LOGGING (JSON)
 # ==========================================
 
-logging.basicConfig(
-    level=os.getenv("LOG_LEVEL", "INFO"),
-    format="%(asctime)s %(levelname)s %(message)s"
-)
+class JsonFormatter(logging.Formatter):
+
+    def format(self, record):
+        data = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "service": "resolution-consumer",
+            "message": record.getMessage()
+        }
+
+        fields = (
+            "event_id",
+            "request_id",
+            "entry_id",
+            "deliveries",
+            "max_deliveries",
+            "event_type",
+            "consumer_group",
+            "consumer_name",
+            "stream"
+        )
+
+        for field in fields:
+            value = getattr(record, field, None)
+
+            if value is not None:
+                data[field] = value
+
+        if record.exc_info:
+            data["exception"] = self.formatException(
+                record.exc_info
+            )
+
+        return json.dumps(
+            data,
+            ensure_ascii=False
+        )
+
+
+handler = logging.StreamHandler()
+handler.setFormatter(JsonFormatter())
 
 logger = logging.getLogger("resolution-consumer")
+logger.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
+logger.handlers.clear()
+logger.addHandler(handler)
+logger.propagate = False
 
 
 # ==========================================
@@ -94,7 +135,8 @@ processed_events.create_index(
 # ==========================================
 
 CONSUMER_NAME = (
-    f"resolution-consumer-{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
+    f"resolution-consumer-{socket.gethostname()}-"
+    f"{uuid.uuid4().hex[:8]}"
 )
 
 
@@ -112,15 +154,21 @@ def create_consumer_group():
         )
 
         logger.info(
-            "Consumer Group berhasil dibuat: %s",
-            CONSUMER_GROUP
+            "Consumer Group berhasil dibuat.",
+            extra={
+                "consumer_group": CONSUMER_GROUP,
+                "stream": STREAM_NAME
+            }
         )
 
     except ResponseError as error:
         if "BUSYGROUP" in str(error):
             logger.info(
-                "Consumer Group sudah tersedia: %s",
-                CONSUMER_GROUP
+                "Consumer Group sudah tersedia.",
+                extra={
+                    "consumer_group": CONSUMER_GROUP,
+                    "stream": STREAM_NAME
+                }
             )
         else:
             raise
@@ -149,11 +197,17 @@ def process_event(entry_id, fields):
     if event.get("type") != event_type:
         raise ValueError("Event type tidak cocok dengan payload.")
 
+    request_id = event.get("request_id")
+
     if event_type not in SUPPORTED_EVENTS:
         logger.warning(
-            "Event tidak dikenal, akan di-ACK: event_id=%s type=%s",
-            event_id,
-            event_type
+            "Event tidak dikenal, akan di-ACK.",
+            extra={
+                "event_id": event_id,
+                "request_id": request_id,
+                "event_type": event_type,
+                "entry_id": entry_id
+            }
         )
         return
 
@@ -175,7 +229,7 @@ def process_event(entry_id, fields):
         "event_id": event_id,
         "event_type": event_type,
         "occurred_at": event.get("occurred_at"),
-        "request_id": event.get("request_id"),
+        "request_id": request_id,
         "data": event_data,
         "stream_entry_id": entry_id,
         "processed_at": datetime.now(timezone.utc)
@@ -184,9 +238,13 @@ def process_event(entry_id, fields):
     processed_events.insert_one(document)
 
     logger.info(
-        "Event berhasil diproses: event_id=%s request_id=%s",
-        event_id,
-        event.get("request_id")
+        "Event berhasil diproses.",
+        extra={
+            "event_id": event_id,
+            "request_id": request_id,
+            "event_type": event_type,
+            "entry_id": entry_id
+        }
     )
 
 
@@ -213,7 +271,12 @@ def get_delivery_count(entry_id):
 # DEAD LETTER QUEUE
 # ==========================================
 
-def send_to_dead_letter(entry_id, fields, delivery_count, reason):
+def send_to_dead_letter(
+    entry_id,
+    fields,
+    delivery_count,
+    reason
+):
     dead_payload = {
         "dead_entry_id": entry_id,
         "dead_deliveries": str(delivery_count),
@@ -228,6 +291,7 @@ def send_to_dead_letter(entry_id, fields, delivery_count, reason):
 
     # XADD dan XACK dijalankan dalam satu transaksi Redis.
     # Jika transaksi gagal, pesan asli tetap pending.
+
     pipeline = redis_client.pipeline(transaction=True)
 
     pipeline.xadd(
@@ -246,9 +310,12 @@ def send_to_dead_letter(entry_id, fields, delivery_count, reason):
     pipeline.execute()
 
     logger.error(
-        "Event dipindahkan ke DLQ: entry_id=%s deliveries=%s",
-        entry_id,
-        delivery_count
+        "Event dipindahkan ke DLQ.",
+        extra={
+            "entry_id": entry_id,
+            "deliveries": delivery_count,
+            "consumer_group": CONSUMER_GROUP
+        }
     )
 
 
@@ -268,8 +335,11 @@ def handle_message(entry_id, fields):
 
     except DuplicateKeyError:
         logger.warning(
-            "Event duplikat ditemukan: entry_id=%s",
-            entry_id
+            "Event duplikat ditemukan.",
+            extra={
+                "entry_id": entry_id,
+                "event_id": fields.get("id")
+            }
         )
 
         redis_client.xack(
@@ -280,8 +350,11 @@ def handle_message(entry_id, fields):
 
     except Exception as error:
         logger.exception(
-            "Gagal memproses event: entry_id=%s",
-            entry_id
+            "Gagal memproses event.",
+            extra={
+                "entry_id": entry_id,
+                "event_id": fields.get("id")
+            }
         )
 
         try:
@@ -296,17 +369,20 @@ def handle_message(entry_id, fields):
                 )
             else:
                 logger.warning(
-                    "Event tetap pending untuk dicoba ulang: "
-                    "entry_id=%s deliveries=%s max=%s",
-                    entry_id,
-                    delivery_count,
-                    MAX_DELIVERIES
+                    "Event tetap pending untuk dicoba ulang.",
+                    extra={
+                        "entry_id": entry_id,
+                        "deliveries": delivery_count,
+                        "max_deliveries": MAX_DELIVERIES
+                    }
                 )
 
         except redis.RedisError:
             logger.exception(
-                "Gagal menangani pending event: entry_id=%s",
-                entry_id
+                "Gagal menangani pending event.",
+                extra={
+                    "entry_id": entry_id
+                }
             )
 
 
@@ -364,10 +440,14 @@ def read_new_events():
 # ==========================================
 
 def main():
-    logger.info("Resolution Consumer sedang dimulai.")
-    logger.info("Stream: %s", STREAM_NAME)
-    logger.info("Consumer Group: %s", CONSUMER_GROUP)
-    logger.info("Consumer Name: %s", CONSUMER_NAME)
+    logger.info(
+        "Resolution Consumer sedang dimulai.",
+        extra={
+            "consumer_name": CONSUMER_NAME,
+            "consumer_group": CONSUMER_GROUP,
+            "stream": STREAM_NAME
+        }
+    )
 
     while True:
         try:
@@ -377,7 +457,12 @@ def main():
             create_consumer_group()
 
             logger.info(
-                "Consumer aktif dan siap menerima event."
+                "Consumer aktif dan siap menerima event.",
+                extra={
+                    "consumer_name": CONSUMER_NAME,
+                    "consumer_group": CONSUMER_GROUP,
+                    "stream": STREAM_NAME
+                }
             )
 
             break

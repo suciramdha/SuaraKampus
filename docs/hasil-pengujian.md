@@ -1,8 +1,8 @@
-# Hasil Pengujian Sistem SuaraKampus
+﻿# Hasil Pengujian Sistem SuaraKampus
 
 ## 1. Tujuan Pengujian
 
-Pengujian dilakukan untuk memastikan fitur utama, autentikasi, hak akses pengguna, komunikasi antarservice, pemrosesan event asinkron, mekanisme ketahanan sistem, serta pencatatan aktivitas berjalan sesuai rancangan.
+Pengujian dilakukan untuk memastikan fitur utama, autentikasi, hak akses pengguna, komunikasi antarservice, pemrosesan event asinkron, mekanisme resilience, serta pencatatan aktivitas berjalan sesuai rancangan sistem.
 
 Pengujian juga dilakukan untuk memastikan sistem dapat menangani gangguan pada salah satu service dan kembali beroperasi setelah service tersebut pulih.
 
@@ -29,7 +29,7 @@ Pengujian dilakukan dengan menghentikan sementara Complaint Service menggunakan 
 
 | No | Skenario | Hasil Pengujian |
 |---|---|---|
-| 1 | Complaint Service aktif | Permintaan pengaduan berhasil |
+| 1 | Complaint Service aktif | Permintaan berhasil |
 | 2 | Complaint Service dihentikan sementara | Permintaan menghasilkan HTTP 503 |
 | 3 | Kegagalan terjadi secara berulang | Circuit Breaker berubah menjadi OPEN |
 | 4 | Complaint Service dijalankan kembali | Permintaan kembali berhasil |
@@ -41,16 +41,45 @@ Pengujian dilakukan dengan menghentikan sementara Complaint Service menggunakan 
 
 Complaint Service mengirim event perubahan status pengaduan melalui Redis Streams. Selanjutnya, Resolution Consumer membaca event tersebut dan menyimpan data event ke MongoDB.
 
+Jenis event yang digunakan:
+
+`complaint.status_changed`
+
 Pengujian komunikasi asinkron mencakup mekanisme berikut:
 
-- Pemrosesan event melalui Redis Streams.
-- Penyimpanan event ke MongoDB.
-- Idempotency untuk mencegah pemrosesan event yang sama secara berulang.
-- Retry ketika pemrosesan event mengalami kegagalan.
-- Dead-Letter Queue (DLQ) untuk menangani event yang gagal diproses.
+- Pengiriman event perubahan status dari Complaint Service.
+- Penyimpanan event ke Redis Streams.
+- Pembacaan event oleh Resolution Consumer.
+- Penyimpanan data event ke MongoDB.
+- Idempotency menggunakan event ID untuk mencegah pemrosesan event yang sama secara berulang.
+- Penanganan kegagalan pemrosesan dan mekanisme retry.
+- Dead Letter Queue (DLQ) untuk menangani event yang gagal diproses setelah batas percobaan tercapai.
 - Pemulihan pesan yang belum selesai diproses menggunakan mekanisme XAUTOCLAIM.
 
-**Kesimpulan:** Komunikasi asinkron digunakan untuk memisahkan pengiriman event perubahan status dari proses penyimpanan dan pemrosesan event oleh consumer.
+### Bukti Pengujian Pemrosesan Event
+
+Pengujian dilakukan melalui halaman petugas dengan mengubah status pengaduan nomor 9 dari `diproses` menjadi `selesai`.
+
+Setelah perubahan status berhasil dilakukan, Complaint Service menerbitkan event perubahan status ke Redis Streams. Resolution Consumer kemudian menerima dan memproses event tersebut.
+
+Hasil log aktual dari container Resolution Consumer:
+
+```json
+{
+  "timestamp": "2027-01-02T04:32:53.704006+00:00",
+  "level": "INFO",
+  "service": "resolution-consumer",
+  "message": "Event berhasil diproses.",
+  "event_id": "0fc79cca-e8db-4349-a97a-a5e7110aa04d",
+  "request_id": "9d7a0f2c-db6d-4d53-86f4-ed6f5c3d5bd4",
+  "entry_id": "1798864373688-0",
+  "event_type": "complaint.status_changed"
+}
+```
+
+Hasil pengujian menunjukkan bahwa event perubahan status berhasil diterima dan diproses oleh Resolution Consumer. Informasi event_id, request_id, entry_id, dan event_type tercatat dalam format JSON untuk membantu penelusuran aktivitas sistem.
+
+**Kesimpulan:** Komunikasi asinkron berhasil diuji melalui alur perubahan status pengaduan dari Complaint Service, pengiriman event ke Redis Streams, pemrosesan oleh Resolution Consumer, dan penyimpanan event ke MongoDB.
 
 ## 5. Pengujian Resilience
 
@@ -64,16 +93,21 @@ API Gateway menerapkan beberapa mekanisme resilience untuk meningkatkan ketahana
 
 Konfigurasi resilience pada API Gateway:
 
-- Timeout: 5 detik.
-- Maksimal Retry: 2 kali.
-- Total percobaan: maksimal 3 kali.
-- Jeda Retry: 300 ms dan 600 ms.
-- Failure Threshold: 3 kegagalan.
-- Reset Timeout Circuit Breaker: 15 detik.
+| Parameter | Nilai |
+|---|---|
+| Timeout | 5 detik |
+| Maksimal Retry | 2 kali |
+| Total percobaan | Maksimal 3 kali |
+| Jeda Retry pertama | 300 ms |
+| Jeda Retry kedua | 600 ms |
+| Failure Threshold | 3 kegagalan |
+| Reset Timeout Circuit Breaker | 15 detik |
 
 Timeout dan Retry diuji melalui permintaan GET ketika Complaint Service tidak merespons. Hasil pengujian menunjukkan Gateway memberikan HTTP 503 ketika permintaan gagal setelah mekanisme tersebut dijalankan.
 
-Circuit Breaker juga diuji melalui simulasi gangguan service dan berhasil kembali ke kondisi CLOSED setelah service pulih.
+Circuit Breaker diuji melalui simulasi gangguan service. Setelah kegagalan berulang, circuit berubah menjadi OPEN. Setelah service pulih, circuit kembali ke kondisi CLOSED.
+
+**Kesimpulan:** API Gateway telah menerapkan Timeout, Retry, dan Circuit Breaker sebagai mekanisme resilience dalam komunikasi antarservice.
 
 ## 6. Pengujian Kegagalan Service
 
@@ -85,95 +119,61 @@ Hasil pengujian:
 2. API Gateway menerima permintaan dari pengguna.
 3. Permintaan ke Complaint Service mengalami kegagalan.
 4. API Gateway memberikan respons HTTP 503.
-5. Complaint Service dijalankan kembali.
-6. Permintaan berikutnya berhasil diproses.
-
-Setelah service pulih, status Circuit Breaker kembali CLOSED dan jumlah kegagalan tercatat 0.
+5. Circuit Breaker berubah menjadi OPEN setelah kegagalan berulang.
+6. Complaint Service dijalankan kembali.
+7. Permintaan berikutnya berhasil diproses.
+8. Status Circuit Breaker kembali CLOSED dan jumlah kegagalan tercatat 0.
 
 **Kesimpulan:** API Gateway dapat menangani gangguan pada Complaint Service dan kembali meneruskan permintaan setelah service tersedia kembali.
 
-## 7. Kesimpulan Pengujian
+## 7. Pengujian Structured Logging
 
-Berdasarkan pengujian yang telah dilakukan, fitur utama SuaraKampus berhasil diuji, meliputi:
+Structured Logging diterapkan pada komponen backend untuk menghasilkan catatan aktivitas dalam format JSON sehingga aktivitas sistem dan kegagalan dapat ditelusuri.
 
-- Autentikasi pengguna menggunakan JSON Web Token (JWT).
-- Pembatasan hak akses mahasiswa dan staff.
-- Pengelolaan dan pemantauan pengaduan mahasiswa.
-- Pengiriman pengaduan anonim dan non-anonim.
-- Pengelolaan status serta riwayat perubahan pengaduan.
-- Penyimpanan catatan tindak lanjut menggunakan MongoDB.
+Komponen yang menggunakan structured logging:
+
+| No | Komponen | Informasi Log |
+|---|---|---|
+| 1 | API Gateway | Timestamp, level, service, message, request_id, method, path, status_code, dan duration_ms |
+| 2 | Complaint Service | Informasi aktivitas penerbitan event dan request_id |
+| 3 | Resolution Service | Informasi request HTTP, request_id, status_code, method, path, dan duration_ms |
+| 4 | Resolution Consumer | Informasi aktivitas consumer, event_id, request_id, entry_id, dan event_type jika tersedia |
+
+### Hasil Verifikasi
+
+**API Gateway**
+
+Log request berhasil dicatat dalam format JSON, termasuk informasi request_id dan status HTTP.
+
+**Complaint Service**
+
+Pencatatan aktivitas penerbitan event telah menggunakan informasi `request_id` untuk membantu penelusuran event dari Complaint Service.
+
+**Resolution Service**
+
+Log request HTTP dicatat dalam format JSON dengan informasi request ID, method, path, status HTTP, dan durasi request. Informasi aktivitas penyimpanan serta pengambilan resolusi juga dicatat.
+
+**Resolution Consumer**
+
+Consumer mencatat aktivitas startup, penerimaan, dan pemrosesan event menggunakan format JSON. Hasil pengujian pemrosesan event menunjukkan informasi `event_id`, `request_id`, `entry_id`, dan `event_type` berhasil dicatat.
+
+**Kesimpulan:** Structured Logging diterapkan pada API Gateway, Complaint Service, Resolution Service, dan Resolution Consumer untuk membantu pemantauan aktivitas serta penelusuran kesalahan sistem.
+
+## 8. Kesimpulan Pengujian
+
+Berdasarkan skenario pengujian yang telah dilakukan, SuaraKampus telah diuji pada aspek fungsional, autentikasi, hak akses, komunikasi antarservice, pemrosesan event asinkron, dan ketahanan sistem.
+
+Pengujian mencakup:
+
+- Autentikasi menggunakan JSON Web Token (JWT).
+- Pembatasan hak akses mahasiswa dan petugas.
+- Pengelolaan pengaduan dan riwayat perubahan status.
+- Komunikasi REST melalui API Gateway.
 - Komunikasi asinkron menggunakan Redis Streams.
-- Mekanisme pemrosesan event melalui consumer.
-- Penerapan Timeout, Retry, dan Circuit Breaker pada API Gateway.
-- Pencatatan aktivitas menggunakan Structured Logging.
+- Pemrosesan event oleh Resolution Consumer.
+- Penyimpanan data menggunakan MySQL dan MongoDB.
+- Penerapan Timeout, Retry, dan Circuit Breaker.
+- Structured Logging pada komponen backend.
 - Simulasi kegagalan service dan pemulihan komunikasi.
 
-Pengujian Timeout dan Retry telah dilakukan dan hasilnya dicatat pada bagian 9. Pemeriksaan akhir seluruh komponen tetap diperlukan sebelum sistem dinyatakan siap dikumpulkan.
-
-## 8. Pengujian Structured Logging
-
-Pengujian dilakukan dengan mengirim request ke API Gateway dan memeriksa log container menggunakan Docker Compose.
-
-Hasil pemeriksaan menunjukkan bahwa log berhasil dicatat dalam format JSON dengan informasi:
-
-- `timestamp`
-- `level`
-- `service`
-- `message`
-- `request_id`
-- `method`
-- `path`
-- `status_code`
-- `duration_ms`
-
-Contoh hasil pengujian:
-
-| Aktivitas | Status HTTP | Level Log |
-|---|---:|---|
-| Pemeriksaan kesehatan Gateway | 200 | INFO |
-| Login mahasiswa | 200 | INFO |
-| Mahasiswa melihat pengaduan | 200 | INFO |
-| Mahasiswa mencoba membuat resolusi | 403 | WARN dan INFO |
-| Mahasiswa melihat resolusi | 200 | INFO |
-| Complaint Service mengalami gangguan | 503 | ERROR dan INFO |
-
-Setiap request memiliki `request_id` untuk membantu penelusuran aktivitas dan kegagalan. Header `X-Request-Id` juga dikirimkan pada response.
-
-**Kesimpulan:** Structured Logging API Gateway berhasil diuji melalui log container Docker. Aktivitas normal, penolakan akses, dan kegagalan komunikasi service dapat dicatat dalam format JSON.
-
-## 9. Pengujian Timeout dan Retry
-
-**Tujuan:** Menguji mekanisme Timeout dan Retry ketika Complaint Service tidak merespons.
-
-### Skenario Pengujian
-
-1. Complaint Service dibuat tidak merespons sementara menggunakan Docker Pause.
-2. Mahasiswa mengirim request GET `/api/complaints` melalui API Gateway.
-3. Gateway menjalankan mekanisme Timeout dan Retry sesuai konfigurasi.
-4. Complaint Service diaktifkan kembali menggunakan Docker Unpause.
-5. Request GET diuji kembali setelah service pulih.
-
-### Konfigurasi
-
-| Parameter | Nilai |
-|---|---|
-| Timeout | 5 detik |
-| Maksimal Retry | 2 kali |
-| Total percobaan maksimal | 3 kali |
-| Jeda Retry pertama | 300 ms |
-| Jeda Retry kedua | 600 ms |
-
-### Hasil Pengujian
-
-| Pengujian | Hasil |
-|---|---|
-| Request saat service tidak merespons | HTTP 503 |
-| Durasi request | 15.952,27 ms |
-| Pesan error | `The operation was aborted due to timeout` |
-| Request setelah service pulih | HTTP 200 |
-| Circuit Breaker setelah pemulihan | CLOSED |
-| Jumlah kegagalan setelah pulih | 0 |
-
-### Kesimpulan
-
-Pengujian Timeout dan Retry berhasil dilakukan pada request GET. Ketika Complaint Service tidak merespons, API Gateway memberikan HTTP 503 setelah mekanisme Timeout dan Retry dijalankan. Setelah Complaint Service diaktifkan kembali, request berhasil diteruskan dengan HTTP 200 dan Circuit Breaker kembali ke kondisi CLOSED.
+Hasil pengujian menunjukkan bahwa mekanisme utama tersebut telah berjalan sesuai skenario yang diuji. Pengujian ini menjadi dasar evaluasi kesiapan sistem SuaraKampus sebelum pengumpulan UAS.
