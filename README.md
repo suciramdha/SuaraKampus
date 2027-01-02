@@ -49,7 +49,7 @@ SuaraKampus merupakan aplikasi untuk membantu mahasiswa menyampaikan dan memanta
 
 Status pengaduan mengikuti urutan:
 
-`diajukan` â†’ `diproses` â†’ `selesai`
+`diajukan` -> `diproses` -> `selesai`
 
 Perubahan status yang melompati tahapan atau kembali ke status sebelumnya ditolak oleh sistem.
 
@@ -102,51 +102,52 @@ flowchart TD
 
 Berikut struktur utama repository. Folder dependency seperti `node_modules`, `vendor`, dan cache tidak ditampilkan.
 
+```text
 SuaraKampus/
-â”œâ”€â”€ complaint-service/
-â”‚   â”œâ”€â”€ app/
-â”‚   â”œâ”€â”€ database/
-â”‚   â”œâ”€â”€ routes/
-â”‚   â”œâ”€â”€ Dockerfile
-â”‚   â””â”€â”€ .env.example
-â”œâ”€â”€ docs/
-â”‚   â”œâ”€â”€ api.md
-â”‚   â”œâ”€â”€ arsitektur.md
-â”‚   â””â”€â”€ hasil-pengujian.md
-â”œâ”€â”€ frontend/
-â”‚   â”œâ”€â”€ public/
-â”‚   â”œâ”€â”€ src/
-â”‚   â”‚   â”œâ”€â”€ assets/
-â”‚   â”‚   â”œâ”€â”€ components/
-â”‚   â”‚   â”œâ”€â”€ pages/
-â”‚   â”‚   â””â”€â”€ services/
-â”‚   â”œâ”€â”€ Dockerfile
-â”‚   â””â”€â”€ nginx.conf
-â”œâ”€â”€ gateway/
-â”‚   â”œâ”€â”€ middleware/
-â”‚   â”œâ”€â”€ Dockerfile
-â”‚   â”œâ”€â”€ index.js
-â”‚   â”œâ”€â”€ logger.js
-â”‚   â”œâ”€â”€ requestLogger.js
-â”‚   â””â”€â”€ resilience.js
-â”œâ”€â”€ resolution-service/
-â”‚   â”œâ”€â”€ app/
-â”‚   â”œâ”€â”€ consumer.py
-â”‚   â”œâ”€â”€ server.py
-â”‚   â”œâ”€â”€ requirements.txt
-â”‚   â””â”€â”€ Dockerfile
-â”œâ”€â”€ .env.example
-â”œâ”€â”€ docker-compose.yml
-â””â”€â”€ README.md
-
++-- complaint-service/
+|   +-- app/
+|   +-- database/
+|   +-- routes/
+|   +-- Dockerfile
+|   +-- .env.example
++-- docs/
+|   +-- api.md
+|   +-- arsitektur.md
+|   +-- hasil-pengujian.md
++-- frontend/
+|   +-- public/
+|   +-- src/
+|   |   +-- assets/
+|   |   +-- components/
+|   |   +-- pages/
+|   |   +-- services/
+|   +-- Dockerfile
+|   +-- nginx.conf
++-- gateway/
+|   +-- middleware/
+|   +-- Dockerfile
+|   +-- index.js
+|   +-- logger.js
+|   +-- requestLogger.js
+|   +-- resilience.js
++-- resolution-service/
+|   +-- app/
+|   +-- consumer.py
+|   +-- server.py
+|   +-- requirements.txt
+|   +-- Dockerfile
++-- .env.example
++-- docker-compose.yml
++-- README.md
+```
 
 ## Dokumentasi
 
 Dokumentasi teknis proyek tersedia pada file berikut:
 
-- [Dokumentasi API](docs/api.md) â€” daftar endpoint, request, response, dan autentikasi.
-- [Dokumentasi Arsitektur](docs/arsitektur.md) â€” penjelasan arsitektur dan komunikasi antarservice.
-- [Hasil Pengujian](docs/hasil-pengujian.md) â€” skenario dan hasil pengujian sistem.
+- [Dokumentasi API](docs/api.md) - daftar endpoint, request, response, dan autentikasi.
+- [Dokumentasi Arsitektur](docs/arsitektur.md) - penjelasan arsitektur dan komunikasi antarservice.
+- [Hasil Pengujian](docs/hasil-pengujian.md) - skenario dan hasil pengujian sistem.
 ## Persyaratan
 
 Pastikan perangkat sudah memiliki:
